@@ -1,0 +1,35 @@
+[project]
+name = "medrag"
+version = "0.1.0"
+description = "MedRAG with LlamaIndex: Clinical Guideline RAG from Ingestion to Deployment"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "llama-index",
+    "llama-index-vector-stores-qdrant",
+    "llama-index-embeddings-fastembed",
+    "llama-index-llms-openai",
+    "llama-index-readers-file",
+    "qdrant-client",
+    "fastapi",
+    "uvicorn[standard]",
+    "streamlit",
+    "python-dotenv",
+    "pydantic-settings",
+    "pymupdf",
+    "httpx",
+    "python-multipart",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/medrag"]

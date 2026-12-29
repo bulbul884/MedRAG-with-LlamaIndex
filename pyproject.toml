@@ -9,6 +9,7 @@ dependencies = [
     "llama-index-vector-stores-qdrant",
     "llama-index-embeddings-fastembed",
     "llama-index-llms-openai",
+    "llama-index-llms-groq>=0.7.0",
     "llama-index-readers-file",
     "qdrant-client",
     "fastapi",
@@ -19,6 +20,8 @@ dependencies = [
     "pymupdf",
     "httpx",
     "python-multipart",
+    "fastembed>=0.10.0",
+    "llama-index-readers-papers>=0.7.0",
 ]
 
 [dependency-groups]

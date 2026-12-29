@@ -1,7 +1,10 @@
 ﻿from pathlib import Path
 
 from medrag.ingestion.chunker import split_text_into_chunks
-from medrag.ingestion.pdf_reader import extract_text_from_pdf
+from medrag.ingestion.pdf_reader import (
+    extract_text_from_pdf,
+    extract_pages_from_pdf,
+)
 
 
 def process_pdf(
@@ -9,14 +12,39 @@ def process_pdf(
     chunk_size: int = 500,
     overlap: int = 50,
 ) -> list[str]:
-    """Extract text from a PDF and split it into chunks."""
+    """Extract PDF text and split it into chunks."""
 
     extracted_text = extract_text_from_pdf(pdf_path)
 
-    chunks = split_text_into_chunks(
+    return split_text_into_chunks(
         extracted_text,
         chunk_size=chunk_size,
         overlap=overlap,
     )
 
-    return chunks
+
+def process_pdf_with_metadata(
+    pdf_path: str | Path,
+    chunk_size: int = 500,
+    overlap: int = 50,
+) -> list[dict]:
+    """Extract page-wise text and create chunks with page metadata."""
+
+    pages = extract_pages_from_pdf(pdf_path)
+
+    all_chunks = []
+
+    for page in pages:
+        chunks = split_text_into_chunks(
+            page["text"],
+            chunk_size=chunk_size,
+            overlap=overlap,
+        )
+
+        for chunk in chunks:
+            all_chunks.append({
+                "text": chunk,
+                "page_number": page["page_number"],
+            })
+
+    return all_chunks

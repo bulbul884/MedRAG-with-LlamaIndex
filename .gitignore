@@ -23,3 +23,8 @@ qdrant_db/
 # OS files
 .DS_Store
 Thumbs.db
+# Local PDF uploads and test data
+data/
+
+# Local Qdrant backups
+qdrant_db_backup_*/

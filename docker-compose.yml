@@ -1,0 +1,33 @@
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: medrag-backend
+    command: uvicorn medrag.api.main:app --host 0.0.0.0 --port 8001
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    environment:
+      QDRANT_PATH: /app/qdrant_db
+      APP_ENV: production
+    volumes:
+      - ./qdrant_db:/app/qdrant_db
+      - ./data/raw:/app/data/raw
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: medrag-frontend
+    command: streamlit run src/ui/app.py --server.address 0.0.0.0 --server.port 8501
+    ports:
+      - "8501:8501"
+    environment:
+      MEDRAG_API_URL: http://backend:8001
+    depends_on:
+      - backend
+    restart: unless-stopped

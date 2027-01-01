@@ -1,33 +1,68 @@
 
 from pathlib import Path
 
+import weaviate
 from qdrant_client import QdrantClient, models
 from llama_index.vector_stores.qdrant import QdrantVectorStore
+from llama_index.vector_stores.weaviate import WeaviateVectorStore
 
 from medrag.config import QDRANT_DB_DIR
+from medrag.core.settings import settings
 
 
 COLLECTION_NAME = "medrag_guidelines_pages"
+WEAVIATE_COLLECTION_NAME = "MedRAGGuidelines"
 
 
 def create_vector_store():
-    """Create a local Qdrant vector store."""
+    """Create the configured vector database and vector store."""
 
-    db_path = Path(QDRANT_DB_DIR)
-    db_path.mkdir(parents=True, exist_ok=True)
+    backend = settings.vector_db.strip().lower()
 
-    client = QdrantClient(path=str(db_path))
+    if backend == "qdrant":
+        db_path = Path(QDRANT_DB_DIR)
+        db_path.mkdir(parents=True, exist_ok=True)
 
-    vector_store = QdrantVectorStore(
-        client=client,
-        collection_name=COLLECTION_NAME,
+        client = QdrantClient(path=str(db_path))
+
+        vector_store = QdrantVectorStore(
+            client=client,
+            collection_name=COLLECTION_NAME,
+        )
+
+        return client, vector_store
+
+    if backend == "weaviate":
+        if not settings.weaviate_url or not settings.weaviate_api_key:
+            raise ValueError(
+                "WEAVIATE_URL and WEAVIATE_API_KEY must be configured."
+            )
+
+        client = weaviate.connect_to_weaviate_cloud(
+            cluster_url=settings.weaviate_url,
+            auth_credentials=weaviate.auth.AuthApiKey(
+                settings.weaviate_api_key
+            ),
+        )
+
+        try:
+            vector_store = WeaviateVectorStore(
+                weaviate_client=client,
+                index_name=WEAVIATE_COLLECTION_NAME,
+            )
+        except Exception:
+            client.close()
+            raise
+
+        return client, vector_store
+
+    raise ValueError(
+        f"Unsupported vector database: {settings.vector_db}"
     )
-
-    return client, vector_store
 
 
 def store_nodes(nodes, vector_store, embed_model):
-    """Generate embeddings and store nodes in Qdrant."""
+    """Generate embeddings and store nodes."""
 
     for node in nodes:
         node.embedding = embed_model.get_text_embedding(node.text)
@@ -37,60 +72,122 @@ def store_nodes(nodes, vector_store, embed_model):
     return len(nodes)
 
 
-def delete_nodes_by_source(client: QdrantClient, filename: str) -> None:
-    """Delete only the Qdrant nodes belonging to a specific PDF."""
+def _get_weaviate_collection(client):
+    """Get the MedRAG collection from Weaviate."""
 
-    client.delete(
-        collection_name=COLLECTION_NAME,
-        points_selector=models.FilterSelector(
-            filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="source",
-                        match=models.MatchValue(value=filename),
-                    )
-                ]
-            )
-        ),
-        wait=True,
-    )
+    return client.collections.get(WEAVIATE_COLLECTION_NAME)
 
 
-def list_pubmed_records(client: QdrantClient) -> list[dict]:
-    """List unique PubMed research papers stored in Qdrant."""
+def _weaviate_records(client):
+    """Iterate over stored Weaviate objects."""
+
+    collection = _get_weaviate_collection(client)
+
+    return collection.iterator(return_properties=True)
+
+
+def delete_nodes_by_source(client, filename: str) -> None:
+    """Delete PDF nodes belonging to a specific source."""
+
+    if settings.vector_db.strip().lower() == "qdrant":
+        client.delete(
+            collection_name=COLLECTION_NAME,
+            points_selector=models.FilterSelector(
+                filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="source",
+                            match=models.MatchValue(value=filename),
+                        )
+                    ]
+                )
+            ),
+            wait=True,
+        )
+        return
+
+    ids_to_delete = []
+
+    for record in _weaviate_records(client):
+        properties = record.properties or {}
+
+        if (
+            properties.get("source_type") == "pdf"
+            and properties.get("source") == filename
+        ):
+            ids_to_delete.append(record.uuid)
+
+    collection = _get_weaviate_collection(client)
+
+    for record_id in ids_to_delete:
+        collection.data.delete_by_id(record_id)
+
+
+def list_pubmed_records(client) -> list[dict]:
+    """List unique PubMed papers from the configured database."""
 
     papers = {}
-    offset = None
 
-    while True:
-        records, next_offset = client.scroll(
-            collection_name=COLLECTION_NAME,
-            scroll_filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="source_type",
-                        match=models.MatchValue(value="pubmed"),
-                    )
-                ]
-            ),
-            limit=100,
-            offset=offset,
-            with_payload=True,
-            with_vectors=False,
-        )
+    if settings.vector_db.strip().lower() == "qdrant":
+        offset = None
 
-        for record in records:
-            payload = record.payload or {}
-            pmid = payload.get("pmid")
+        while True:
+            records, next_offset = client.scroll(
+                collection_name=COLLECTION_NAME,
+                scroll_filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="source_type",
+                            match=models.MatchValue(value="pubmed"),
+                        )
+                    ]
+                ),
+                limit=100,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
 
-            if pmid is None:
-                continue
+            for record in records:
+                payload = record.payload or {}
+                pmid = payload.get("pmid")
 
-            normalized_pmid = str(pmid).strip()
+                if pmid is None:
+                    continue
 
-            if not normalized_pmid:
-                continue
+                normalized_pmid = str(pmid).strip()
 
+                if normalized_pmid:
+                    papers[normalized_pmid] = {
+                        "pmid": normalized_pmid,
+                        "title": payload.get("title", "Unknown title"),
+                        "url": payload.get(
+                            "source",
+                            payload.get("url", ""),
+                        ),
+                    }
+
+            if next_offset is None:
+                break
+
+            offset = next_offset
+
+        return list(papers.values())
+
+    for record in _weaviate_records(client):
+        payload = record.properties or {}
+
+        if payload.get("source_type") != "pubmed":
+            continue
+
+        pmid = payload.get("pmid")
+
+        if pmid is None:
+            continue
+
+        normalized_pmid = str(pmid).strip()
+
+        if normalized_pmid:
             papers[normalized_pmid] = {
                 "pmid": normalized_pmid,
                 "title": payload.get("title", "Unknown title"),
@@ -100,67 +197,78 @@ def list_pubmed_records(client: QdrantClient) -> list[dict]:
                 ),
             }
 
-        if next_offset is None:
-            break
-
-        offset = next_offset
-
     return list(papers.values())
 
 
-def delete_nodes_by_pmid(
-    client: QdrantClient,
-    pmid: str,
-) -> int:
-    """Delete all PubMed nodes matching a PMID, regardless of stored type."""
+def delete_nodes_by_pmid(client, pmid: str) -> int:
+    """Delete all PubMed nodes matching a PMID."""
 
     target_pmid = str(pmid).strip()
 
     if not target_pmid:
         return 0
 
-    point_ids = []
-    offset = None
+    if settings.vector_db.strip().lower() == "qdrant":
+        point_ids = []
+        offset = None
 
-    while True:
-        records, next_offset = client.scroll(
+        while True:
+            records, next_offset = client.scroll(
+                collection_name=COLLECTION_NAME,
+                scroll_filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="source_type",
+                            match=models.MatchValue(value="pubmed"),
+                        )
+                    ]
+                ),
+                limit=100,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+
+            for record in records:
+                payload = record.payload or {}
+                stored_pmid = payload.get("pmid")
+
+                if (
+                    stored_pmid is not None
+                    and str(stored_pmid).strip() == target_pmid
+                ):
+                    point_ids.append(record.id)
+
+            if next_offset is None:
+                break
+
+            offset = next_offset
+
+        if not point_ids:
+            return 0
+
+        client.delete(
             collection_name=COLLECTION_NAME,
-            scroll_filter=models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="source_type",
-                        match=models.MatchValue(value="pubmed"),
-                    )
-                ]
-            ),
-            limit=100,
-            offset=offset,
-            with_payload=True,
-            with_vectors=False,
+            points_selector=models.PointIdsList(points=point_ids),
+            wait=True,
         )
 
-        for record in records:
-            payload = record.payload or {}
-            stored_pmid = payload.get("pmid")
+        return len(point_ids)
 
-            if (
-                stored_pmid is not None
-                and str(stored_pmid).strip() == target_pmid
-            ):
-                point_ids.append(record.id)
+    ids_to_delete = []
 
-        if next_offset is None:
-            break
+    for record in _weaviate_records(client):
+        payload = record.properties or {}
 
-        offset = next_offset
+        if (
+            payload.get("source_type") == "pubmed"
+            and str(payload.get("pmid", "")).strip() == target_pmid
+        ):
+            ids_to_delete.append(record.uuid)
 
-    if not point_ids:
-        return 0
+    collection = _get_weaviate_collection(client)
 
-    client.delete(
-        collection_name=COLLECTION_NAME,
-        points_selector=models.PointIdsList(points=point_ids),
-        wait=True,
-    )
+    for record_id in ids_to_delete:
+        collection.data.delete_by_id(record_id)
 
-    return len(point_ids)
+    return len(ids_to_delete)

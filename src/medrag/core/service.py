@@ -1,5 +1,4 @@
-﻿from qdrant_client import models
-
+﻿
 from medrag.core.source_manager import save_pdf, list_pdfs, delete_pdf
 
 from medrag.ingestion.pipeline import process_pdf_with_metadata
@@ -104,25 +103,11 @@ class RAGService:
             if deleted_count == 0:
                 raise FileNotFoundError("PubMed paper not found.")
 
-            remaining = client.scroll(
-                collection_name="medrag_guidelines_pages",
-                scroll_filter=models.Filter(
-                    must=[
-                        models.FieldCondition(
-                            key="source_type",
-                            match=models.MatchValue(value="pubmed"),
-                        )
-                    ]
-                ),
-                limit=1000,
-                with_payload=True,
-                with_vectors=False,
-            )[0]
+            remaining = list_pubmed_records(client)
 
             still_exists = any(
-                str((point.payload or {}).get("pmid", "")).strip()
-                == target_pmid
-                for point in remaining
+                paper["pmid"] == target_pmid
+                for paper in remaining
             )
 
             if still_exists:
@@ -135,7 +120,10 @@ class RAGService:
             "pmid": target_pmid,
             "deleted": True,
             "deleted_nodes": deleted_count,
-            "message": "PubMed paper and its indexed vectors deleted successfully.",
+            "message": (
+                "PubMed paper and its indexed vectors "
+                "deleted successfully."
+            ),
         }
 
     def list_documents(self) -> list[dict]:
@@ -211,7 +199,9 @@ class RAGService:
 
             source = node.metadata.get("source", "Unknown source")
             page_number = node.metadata.get("page_number")
-            printed_page_number = node.metadata.get("printed_page_number", "")
+            printed_page_number = node.metadata.get(
+                "printed_page_number", ""
+            )
             source_type = node.metadata.get("source_type", "pdf")
 
             if source_type == "pubmed":
@@ -230,7 +220,8 @@ class RAGService:
 
             else:
                 context_parts.append(
-                    f"[Source: {source}, Printed Page: {printed_page_number or page_number}]\n"
+                    f"[Source: {source}, Printed Page: "
+                    f"{printed_page_number or page_number}]\n"
                     f"{node.text}"
                 )
 

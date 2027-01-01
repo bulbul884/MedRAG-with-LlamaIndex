@@ -16,3 +16,5 @@ RUN uv sync --frozen --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
 
 EXPOSE 8001 8501
+
+CMD ["sh", "-c", "uvicorn medrag.api.main:app --host 0.0.0.0 --port ${PORT:-8001}"]

@@ -22,6 +22,7 @@ dependencies = [
     "python-multipart",
     "fastembed>=0.10.0",
     "llama-index-readers-papers>=0.7.0",
+    "llama-index-vector-stores-weaviate>=1.8.1",
 ]
 
 [dependency-groups]

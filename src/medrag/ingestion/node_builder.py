@@ -13,6 +13,7 @@ def build_nodes(chunks: list[dict], source: str) -> list[TextNode]:
                 "source": source,
                 "chunk_id": index,
                 "page_number": chunk["page_number"],
+                "printed_page_number": chunk.get("printed_page_number", ""),
                 "source_type": "pdf",
             },
         )

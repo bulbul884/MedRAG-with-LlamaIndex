@@ -1,9 +1,26 @@
 ﻿from pathlib import Path
+import re
 import pymupdf as fitz
 
 
+def extract_printed_page_number(page_text: str) -> str:
+    """Extract the printed page number from the last non-empty text line."""
+
+    lines = [line.strip() for line in page_text.splitlines() if line.strip()]
+
+    if not lines:
+        return ""
+
+    last_line = lines[-1]
+
+    if re.fullmatch(r"\d+|[ivxlcdm]+", last_line, re.IGNORECASE):
+        return last_line
+
+    return ""
+
+
 def extract_pages_from_pdf(pdf_path: str | Path) -> list[dict]:
-    """Extract text from each PDF page with page numbers."""
+    """Extract text, physical page number and printed page number."""
 
     pdf_path = Path(pdf_path)
 
@@ -22,6 +39,7 @@ def extract_pages_from_pdf(pdf_path: str | Path) -> list[dict]:
             if page_text:
                 pages.append({
                     "page_number": page_number,
+                    "printed_page_number": extract_printed_page_number(page_text),
                     "text": page_text,
                 })
 

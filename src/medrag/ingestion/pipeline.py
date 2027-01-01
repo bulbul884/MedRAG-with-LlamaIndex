@@ -45,6 +45,7 @@ def process_pdf_with_metadata(
             all_chunks.append({
                 "text": chunk,
                 "page_number": page["page_number"],
+                "printed_page_number": page.get("printed_page_number", ""),
             })
 
     return all_chunks

@@ -211,6 +211,7 @@ class RAGService:
 
             source = node.metadata.get("source", "Unknown source")
             page_number = node.metadata.get("page_number")
+            printed_page_number = node.metadata.get("printed_page_number", "")
             source_type = node.metadata.get("source_type", "pdf")
 
             if source_type == "pubmed":
@@ -229,7 +230,7 @@ class RAGService:
 
             else:
                 context_parts.append(
-                    f"[Source: {source}, Page: {page_number}]\n"
+                    f"[Source: {source}, Printed Page: {printed_page_number or page_number}]\n"
                     f"{node.text}"
                 )
 
@@ -237,6 +238,7 @@ class RAGService:
                     "source_type": "pdf",
                     "filename": source,
                     "page_number": page_number,
+                    "printed_page_number": printed_page_number,
                 }
 
             if source_item not in sources:
@@ -254,7 +256,7 @@ Rules:
 - Do not diagnose or prescribe medication.
 - If context does not contain the answer, say so.
 - Encourage consultation with a qualified healthcare professional.
-- Mention PDF source and page number when using PDF information.
+- Mention PDF source and printed page number when using PDF information.
 - Mention paper title and PMID when using PubMed information.
 - Never invent or guess a source or page number.
 

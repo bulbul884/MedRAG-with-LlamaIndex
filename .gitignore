@@ -28,3 +28,8 @@ data/
 
 # Local Qdrant backups
 qdrant_db_backup_*/
+
+# Local backup files
+src/ui/*backup*.py
+src/ui/*before_*.py
+src/medrag/ingestion/*backup*.py

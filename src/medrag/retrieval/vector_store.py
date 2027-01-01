@@ -15,6 +15,8 @@ from medrag.core.settings import settings
 COLLECTION_NAME = "medrag_guidelines_pages"
 WEAVIATE_COLLECTION_NAME = "MedRAGGuidelines"
 
+BATCH_SIZE = 16
+
 
 def create_vector_store():
     """Create the configured vector database and vector store."""
@@ -48,7 +50,6 @@ def create_vector_store():
         )
 
         try:
-            # Create collection with HFresh if it does not exist.
             if not client.collections.exists(WEAVIATE_COLLECTION_NAME):
                 client.collections.create(
                     name=WEAVIATE_COLLECTION_NAME,
@@ -86,19 +87,55 @@ def create_vector_store():
         return client, vector_store
 
     raise ValueError(
-        f"Unsupported vector database: {settings.vector_db}"
+        f"Unsupported vector database: {backend}"
     )
 
 
-def store_nodes(nodes, vector_store, embed_model):
-    """Generate embeddings and store nodes."""
+def store_nodes(
+    nodes,
+    vector_store,
+    embed_model,
+    batch_size: int = BATCH_SIZE,
+):
+    """Generate embeddings and store nodes in small batches."""
 
-    for node in nodes:
-        node.embedding = embed_model.get_text_embedding(node.text)
+    if not nodes:
+        return 0
 
-    vector_store.add(nodes)
+    if batch_size <= 0:
+        raise ValueError("batch_size must be greater than zero.")
 
-    return len(nodes)
+    stored_count = 0
+
+    for start in range(0, len(nodes), batch_size):
+        batch = nodes[start:start + batch_size]
+        texts = [node.text for node in batch]
+
+        if hasattr(embed_model, "get_text_embedding_batch"):
+            embeddings = embed_model.get_text_embedding_batch(texts)
+        else:
+            embeddings = [
+                embed_model.get_text_embedding(text)
+                for text in texts
+            ]
+
+        if len(embeddings) != len(batch):
+            raise ValueError(
+                "Embedding count does not match node count."
+            )
+
+        for node, embedding in zip(batch, embeddings):
+            node.embedding = embedding
+
+        vector_store.add(batch)
+
+        stored_count += len(batch)
+
+        del embeddings
+        del texts
+        del batch
+
+    return stored_count
 
 
 def _get_weaviate_collection(client):
@@ -189,7 +226,9 @@ def list_pubmed_records(client) -> list[dict]:
                 if normalized_pmid:
                     papers[normalized_pmid] = {
                         "pmid": normalized_pmid,
-                        "title": payload.get("title", "Unknown title"),
+                        "title": payload.get(
+                            "title", "Unknown title"
+                        ),
                         "url": payload.get(
                             "source",
                             payload.get("url", ""),
@@ -219,7 +258,9 @@ def list_pubmed_records(client) -> list[dict]:
         if normalized_pmid:
             papers[normalized_pmid] = {
                 "pmid": normalized_pmid,
-                "title": payload.get("title", "Unknown title"),
+                "title": payload.get(
+                    "title", "Unknown title"
+                ),
                 "url": payload.get(
                     "source",
                     payload.get("url", ""),
@@ -278,7 +319,9 @@ def delete_nodes_by_pmid(client, pmid: str) -> int:
 
         client.delete(
             collection_name=COLLECTION_NAME,
-            points_selector=models.PointIdsList(points=point_ids),
+            points_selector=models.PointIdsList(
+                points=point_ids
+            ),
             wait=True,
         )
 

@@ -1,15 +1,17 @@
+
+from functools import lru_cache
+
 from llama_index.core.schema import TextNode
 from llama_index.embeddings.fastembed import FastEmbedEmbedding
 
 
+@lru_cache(maxsize=1)
 def create_embedding_model() -> FastEmbedEmbedding:
-    """Create and return the FastEmbed model."""
+    """Create and reuse a single FastEmbed model instance."""
 
-    embed_model = FastEmbedEmbedding(
+    return FastEmbedEmbedding(
         model_name="BAAI/bge-small-en-v1.5"
     )
-
-    return embed_model
 
 
 def generate_embeddings(
@@ -17,6 +19,9 @@ def generate_embeddings(
     embed_model: FastEmbedEmbedding,
 ) -> list[list[float]]:
     """Generate embeddings for all text nodes."""
+
+    if not nodes:
+        return []
 
     texts = [node.text for node in nodes]
 

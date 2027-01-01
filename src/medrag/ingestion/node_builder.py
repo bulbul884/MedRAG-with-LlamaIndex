@@ -1,4 +1,5 @@
-﻿from llama_index.core.schema import TextNode
+﻿
+from llama_index.core.schema import TextNode
 
 
 def build_nodes(chunks: list[dict], source: str) -> list[TextNode]:
@@ -7,8 +8,13 @@ def build_nodes(chunks: list[dict], source: str) -> list[TextNode]:
     nodes = []
 
     for index, chunk in enumerate(chunks, start=1):
+        text = chunk.get("text", "").strip()
+
+        if not text:
+            continue
+
         node = TextNode(
-            text=chunk["text"],
+            text=text,
             metadata={
                 "source": source,
                 "chunk_id": index,
@@ -17,6 +23,7 @@ def build_nodes(chunks: list[dict], source: str) -> list[TextNode]:
                 "source_type": "pdf",
             },
         )
+
         nodes.append(node)
 
     return nodes
@@ -29,9 +36,13 @@ def build_pubmed_nodes(documents: list) -> list[TextNode]:
 
     for index, document in enumerate(documents, start=1):
         metadata = document.metadata
+        text = (document.text or "").strip()
+
+        if not text:
+            continue
 
         node = TextNode(
-            text=document.text,
+            text=text,
             metadata={
                 "source": metadata.get("url", "PubMed"),
                 "chunk_id": index,

@@ -2,6 +2,8 @@
 from pathlib import Path
 
 import weaviate
+from weaviate.classes.config import Configure, DataType, Property
+
 from qdrant_client import QdrantClient, models
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from llama_index.vector_stores.weaviate import WeaviateVectorStore
@@ -46,10 +48,37 @@ def create_vector_store():
         )
 
         try:
+            # Create collection with HFresh if it does not exist.
+            if not client.collections.exists(WEAVIATE_COLLECTION_NAME):
+                client.collections.create(
+                    name=WEAVIATE_COLLECTION_NAME,
+                    properties=[
+                        Property(
+                            name="text",
+                            data_type=DataType.TEXT,
+                        ),
+                        Property(
+                            name="ref_doc_id",
+                            data_type=DataType.TEXT,
+                        ),
+                        Property(
+                            name="node_info",
+                            data_type=DataType.TEXT,
+                        ),
+                        Property(
+                            name="relationships",
+                            data_type=DataType.TEXT,
+                        ),
+                    ],
+                    vectorizer_config=Configure.Vectorizer.none(),
+                    vector_index_config=Configure.VectorIndex.hfresh(),
+                )
+
             vector_store = WeaviateVectorStore(
                 weaviate_client=client,
                 index_name=WEAVIATE_COLLECTION_NAME,
             )
+
         except Exception:
             client.close()
             raise

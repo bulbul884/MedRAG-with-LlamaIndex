@@ -16,6 +16,7 @@ It combines document ingestion, text processing, vector embeddings, semantic ret
 - **Semantic Retrieval:** Retrieve relevant clinical information using vector similarity.
 - **LLM Generation:** Generate answers using Groq-hosted LLMs.
 - **Safety Guardrails:** Validate user inputs and generated responses.
+- **Printed Page Citations:** Display physical PDF page references and printed page numbers in retrieved sources.
 - **REST API:** Expose application functionality through FastAPI.
 - **Web Interface:** Interact with the application through Streamlit.
 - **Automated Tests:** Validate core functionality using Pytest.
@@ -190,7 +191,7 @@ Open:
 | POST | `/documents/upload` | Upload a clinical PDF |
 | GET | `/documents` | List uploaded documents |
 | DELETE | `/documents/{filename}` | Delete a document |
-| GET | `/pubmed/search` | Search PubMed |
+| POST | `/pubmed/search` | Search PubMed |
 | GET | `/pubmed` | List ingested PubMed papers |
 | DELETE | `/pubmed/{pmid}` | Delete a PubMed paper |
 | POST | `/ask` | Ask a question using RAG |
@@ -214,7 +215,7 @@ Always verify clinical information against authoritative sources and consult qua
 ## Future Improvements
 
 - RAG retrieval and generation evaluation.
-- Docker-based deployment.
+- Cloud deployment and production hosting.
 - CI/CD automation.
 - Improved observability and logging.
 - Additional integration and end-to-end tests.
@@ -225,4 +226,7 @@ Always verify clinical information against authoritative sources and consult qua
 
 - GitHub: https://github.com/bulbul884
 - LinkedIn: https://www.linkedin.com/in/bulbul-singh-69832a310/
+
+
+
 

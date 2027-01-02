@@ -1,37 +1,46 @@
 ﻿# MedRAG with LlamaIndex: Clinical Guideline RAG from Ingestion to Deployment
 
+A Retrieval-Augmented Generation (RAG) application that allows users to query clinical guidelines and research papers using natural language. MedRAG combines document ingestion, semantic search, LLM-powered answer generation, and safety guardrails to provide context-grounded responses with source references.
+
+## Live Application
+
+- **Live Streamlit App:** https://medrag-clinical-guidelines.streamlit.app/
+- **Production API:** https://medrag-with-llamaindex-7pw3.onrender.com
+- **API Documentation (Swagger):** https://medrag-with-llamaindex-7pw3.onrender.com/docs
+
 ## Project Overview
 
-MedRAG is a Retrieval-Augmented Generation (RAG) application that answers questions using information retrieved from clinical guideline PDFs and research papers indexed from PubMed.
+MedRAG is designed to make clinical guideline information easier to search and understand. Users can upload PDF documents, search PubMed research papers, and ask questions in natural language.
 
-It combines document ingestion, text processing, vector embeddings, semantic retrieval, and Large Language Model (LLM) generation to produce context-grounded responses.
+The application retrieves relevant document content and uses a Large Language Model (LLM) to generate context-aware responses while applying safety checks to reduce potentially unsafe medical guidance.
 
 ## Key Features
 
 - **PDF Ingestion:** Upload and process clinical guideline PDFs.
 - **PubMed Integration:** Search and ingest research papers using PubMed.
-- **Text Processing:** Extract document content and split it into overlapping chunks.
+- **Document Processing:** Extract text, split documents into overlapping chunks, and preserve metadata.
+- **Duplicate Detection:** Detect duplicate PDF uploads using content hashing.
 - **Embeddings:** Generate vector embeddings using FastEmbed.
-- **Vector Database:** Store and manage document vectors using local Qdrant.
+- **Multiple Vector Databases:** Supports local Qdrant and cloud-hosted Weaviate.
 - **Semantic Retrieval:** Retrieve relevant clinical information using vector similarity.
-- **LLM Generation:** Generate answers using Groq-hosted LLMs.
-- **Safety Guardrails:** Validate user inputs and generated responses.
-- **Printed Page Citations:** Display physical PDF page references and printed page numbers in retrieved sources.
+- **LLM Integration:** Generate responses using Groq.
+- **Safety Guardrails:** Apply input checks and output safety validation.
+- **Source References:** Provide document and printed-page references for retrieved information.
 - **REST API:** Expose application functionality through FastAPI.
-- **Web Interface:** Interact with the application through Streamlit.
-- **Automated Tests:** Validate core functionality using Pytest.
+- **Interactive UI:** Provide a Streamlit interface for document management and question answering.
+- **Automated Testing:** Test core ingestion, retrieval, API, and application functionality.
 
-## Technology Stack
+## Tech Stack
 
 | Component | Technology |
 |---|---|
-| Language | Python 3.12 |
+| Programming Language | Python 3.12 |
 | RAG Framework | LlamaIndex |
 | LLM Provider | Groq |
-| LLM Model | openai/gpt-oss-20b |
-| Embeddings | FastEmbed |
-| Embedding Model | BAAI/bge-small-en-v1.5 |
-| Vector Database | Qdrant |
+| LLM Model | `openai/gpt-oss-20b` |
+| Embedding Model | `BAAI/bge-small-en-v1.5` |
+| Embedding Framework | FastEmbed |
+| Vector Databases | Qdrant, Weaviate Cloud |
 | Backend | FastAPI |
 | Frontend | Streamlit |
 | PDF Processing | PyMuPDF |
@@ -39,129 +48,119 @@ It combines document ingestion, text processing, vector embeddings, semantic ret
 | Configuration | Pydantic Settings |
 | Testing | Pytest |
 | Dependency Management | uv |
+| Backend Deployment | Render |
+| Frontend Deployment | Streamlit Community Cloud |
 
 ## Architecture
 
-```text
-             Clinical PDF / PubMed
-                      |
-                      v
-              Document Ingestion
-                      |
-                      v
-             Text Extraction
-                      |
-                      v
-              Text Chunking
-                      |
-                      v
-             Embedding Model
-                      |
-                      v
-                Qdrant DB
-                      |
-                      v
-              Semantic Retrieval
-                      |
-                      v
-                Context + Query
-                      |
-                      v
-                 Groq LLM
-                      |
-                      v
-              Output Guardrails
-                      |
-                      v
-                Final Answer
+```mermaid
+flowchart TD
+    A[Clinical PDF Documents] --> B[Document Ingestion]
+    P[PubMed Research Papers] --> B
 
-       FastAPI Backend <--> Streamlit UI
+    B --> C[Text Extraction]
+    C --> D[Chunking and Metadata]
+    D --> E[FastEmbed Embeddings]
+
+    E --> F{Vector Database}
+    F --> G[Qdrant - Local]
+    F --> H[Weaviate Cloud - Production]
+
+    G --> I[Semantic Retrieval]
+    H --> I
+
+    I --> J[Groq LLM]
+    J --> K[Safety Guardrails]
+    K --> L[Grounded Answer with Sources]
+
+    M[Streamlit UI] <--> N[FastAPI Backend]
+    N --> B
+    N --> I
+    N --> L
 ```
 
 ## Project Structure
 
 ```text
 My_MedRAG/
-|
-|-- src/
-|   |-- medrag/
-|   |   |-- api/
-|   |   |   `-- main.py
-|   |   |-- core/
-|   |   |   |-- projects.py
-|   |   |   |-- service.py
-|   |   |   |-- settings.py
-|   |   |   `-- source_manager.py
-|   |   |-- generation/
-|   |   |   `-- llm.py
-|   |   |-- ingestion/
-|   |   |   |-- chunker.py
-|   |   |   |-- embedding.py
-|   |   |   |-- node_builder.py
-|   |   |   |-- pdf_reader.py
-|   |   |   |-- pipeline.py
-|   |   |   `-- pubmed_reader.py
-|   |   |-- retrieval/
-|   |   |   |-- retriever.py
-|   |   |   `-- vector_store.py
-|   |   |-- safety/
-|   |   |   |-- input_guardrail.py
-|   |   |   `-- output_guardrail.py
-|   |   `-- config.py
-|   |
-|   `-- ui/
-|       `-- app.py
-|
-|-- tests/
-|-- data/
-|-- eval/
-|-- docs/
-|-- deploy/
-|-- scripts/
-|-- .env.example
-|-- .gitignore
-|-- pyproject.toml
-|-- uv.lock
-`-- README.md
+│
+├── src/
+│   ├── medrag/
+│   │   ├── api/
+│   │   ├── core/
+│   │   ├── generation/
+│   │   ├── ingestion/
+│   │   ├── retrieval/
+│   │   └── ...
+│   │
+│   └── ui/
+│       └── app.py
+│
+├── tests/
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+├── uv.lock
+└── README.md
 ```
 
 ## Getting Started
 
-### 1. Clone the repository
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/bulbul884/MedRAG-with-LlamaIndex.git
 cd MedRAG-with-LlamaIndex
 ```
 
-### 2. Install dependencies
+### 2. Install Dependencies
 
-Install uv if it is not already installed, then run:
+Install [uv](https://docs.astral.sh/uv/) if it is not already installed.
 
 ```bash
 uv sync
 ```
 
-### 3. Configure environment variables
+### 3. Configure Environment Variables
 
-Create a `.env` file using the example configuration:
+Create your local environment file:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Add your Groq API key to `.env`:
+Update `.env` with your configuration:
 
 ```env
+# LLM Configuration
 GROQ_API_KEY=your_groq_api_key
+
+# Optional OpenAI Configuration
+OPENAI_API_KEY=
+
+# Embedding Configuration
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+
+# Vector Database Configuration
+VECTOR_DB=qdrant
 QDRANT_PATH=./qdrant_db
+
+# Weaviate Cloud Configuration
+WEAVIATE_URL=
+WEAVIATE_API_KEY=
+
+# Application Configuration
 APP_ENV=development
 ```
 
-Keep your actual `.env` file private. Never commit API keys.
+**Vector database configuration:**
 
-### 4. Start the FastAPI backend
+- For local development, use `VECTOR_DB=qdrant`.
+- For Weaviate Cloud, set `VECTOR_DB=weaviate` and provide your `WEAVIATE_URL` and `WEAVIATE_API_KEY`.
+
+You need a Groq API key to generate LLM responses.
+
+### 4. Run the FastAPI Backend
 
 ```bash
 uv run uvicorn medrag.api.main:app --reload --port 8001
@@ -169,29 +168,33 @@ uv run uvicorn medrag.api.main:app --reload --port 8001
 
 API documentation:
 
-`http://127.0.0.1:8001/docs`
+```text
+http://localhost:8001/docs
+```
 
-### 5. Start the Streamlit frontend
+### 5. Run the Streamlit Frontend
 
-Open another terminal in the project directory:
+Open another terminal:
 
 ```bash
 uv run streamlit run src/ui/app.py
 ```
 
-Open:
+The application will be available at:
 
-`http://localhost:8501`
+```text
+http://localhost:8501
+```
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/health` | Health check |
+| GET | `/health` | Check API health |
 | POST | `/documents/upload` | Upload a clinical PDF |
-| GET | `/documents` | List uploaded documents |
-| DELETE | `/documents/{filename}` | Delete a document |
-| POST | `/pubmed/search` | Search PubMed |
+| GET | `/documents` | List ingested PDF documents |
+| DELETE | `/documents/{filename}` | Delete a PDF document |
+| POST | `/pubmed/search` | Search and ingest PubMed papers |
 | GET | `/pubmed` | List ingested PubMed papers |
 | DELETE | `/pubmed/{pmid}` | Delete a PubMed paper |
 | POST | `/ask` | Ask a question using RAG |
@@ -204,21 +207,20 @@ Run the automated test suite:
 python -m pytest -v
 ```
 
-The current test suite contains 66 passing tests.
+**Latest verified result:** 71 tests passed.
 
 ## Safety Disclaimer
 
-MedRAG is an educational and research-oriented project. Its generated responses are not a substitute for professional medical judgment, diagnosis, or treatment.
+MedRAG is an educational and research-oriented application. It is intended to help users retrieve and understand information from clinical guidelines and research papers.
 
-Always verify clinical information against authoritative sources and consult qualified healthcare professionals for medical decisions.
+It is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified healthcare professional for medical decisions.
 
 ## Future Improvements
 
-- RAG retrieval and generation evaluation.
-- Cloud deployment and production hosting.
-- CI/CD automation.
-- Improved observability and logging.
-- Additional integration and end-to-end tests.
+- Improve retrieval quality through systematic evaluation.
+- Expand integration and end-to-end test coverage.
+- Add application monitoring and observability.
+- Further improve citation accuracy and answer evaluation.
 
 ## Author
 
@@ -226,7 +228,3 @@ Always verify clinical information against authoritative sources and consult qua
 
 - GitHub: https://github.com/bulbul884
 - LinkedIn: https://www.linkedin.com/in/bulbul-singh-69832a310/
-
-
-
-

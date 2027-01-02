@@ -3,6 +3,7 @@ from pathlib import Path
 
 import weaviate
 from weaviate.classes.config import Configure, DataType, Property
+from weaviate.classes.query import Filter
 
 from qdrant_client import QdrantClient, models
 from llama_index.vector_stores.qdrant import QdrantVectorStore
@@ -16,6 +17,7 @@ COLLECTION_NAME = "medrag_guidelines_pages"
 WEAVIATE_COLLECTION_NAME = "MedRAGGuidelines"
 
 BATCH_SIZE = 16
+QUERY_BATCH_SIZE = 100
 
 
 def create_vector_store():
@@ -144,59 +146,12 @@ def _get_weaviate_collection(client):
     return client.collections.get(WEAVIATE_COLLECTION_NAME)
 
 
-def _weaviate_records(client):
-    """Iterate over stored Weaviate objects."""
-
-    collection = _get_weaviate_collection(client)
-
-    return collection.iterator(return_properties=True)
-
-
-def delete_nodes_by_source(client, filename: str) -> int:
-    """Delete PDF nodes belonging to a specific source."""
-
-    if settings.vector_db.strip().lower() == "qdrant":
-        client.delete(
-            collection_name=COLLECTION_NAME,
-            points_selector=models.FilterSelector(
-                filter=models.Filter(
-                    must=[
-                        models.FieldCondition(
-                            key="source",
-                            match=models.MatchValue(value=filename),
-                        )
-                    ]
-                )
-            ),
-            wait=True,
-        )
-        return 0
-
-    ids_to_delete = []
-
-    for record in _weaviate_records(client):
-        properties = record.properties or {}
-
-        if (
-            properties.get("source_type") == "pdf"
-            and properties.get("source") == filename
-        ):
-            ids_to_delete.append(record.uuid)
-
-    collection = _get_weaviate_collection(client)
-
-    for record_id in ids_to_delete:
-        collection.data.delete_by_id(record_id)
-
-    return len(ids_to_delete)
-
-
 def list_pdf_records(client) -> list[dict]:
     """List PDF sources and their indexed chunk counts."""
 
     documents = {}
 
-    if settings.vector_db.strip().lower() == "qdrant":
+    if isinstance(client, QdrantClient):
         offset = None
 
         while True:
@@ -210,7 +165,7 @@ def list_pdf_records(client) -> list[dict]:
                         )
                     ]
                 ),
-                limit=100,
+                limit=QUERY_BATCH_SIZE,
                 offset=offset,
                 with_payload=True,
                 with_vectors=False,
@@ -238,24 +193,36 @@ def list_pdf_records(client) -> list[dict]:
 
         return list(documents.values())
 
-    for record in _weaviate_records(client):
-        payload = record.properties or {}
+    collection = _get_weaviate_collection(client)
+    offset = 0
 
-        if payload.get("source_type") != "pdf":
-            continue
+    while True:
+        result = collection.query.fetch_objects(
+            filters=Filter.by_property("source_type").equal("pdf"),
+            limit=QUERY_BATCH_SIZE,
+            offset=offset,
+            return_properties=["source"],
+        )
 
-        source = payload.get("source")
+        for record in result.objects:
+            payload = record.properties or {}
+            source = payload.get("source")
 
-        if not source:
-            continue
+            if not source:
+                continue
 
-        if source not in documents:
-            documents[source] = {
-                "filename": source,
-                "chunks": 0,
-            }
+            if source not in documents:
+                documents[source] = {
+                    "filename": source,
+                    "chunks": 0,
+                }
 
-        documents[source]["chunks"] += 1
+            documents[source]["chunks"] += 1
+
+        if len(result.objects) < QUERY_BATCH_SIZE:
+            break
+
+        offset += QUERY_BATCH_SIZE
 
     return list(documents.values())
 
@@ -265,7 +232,7 @@ def list_pubmed_records(client) -> list[dict]:
 
     papers = {}
 
-    if settings.vector_db.strip().lower() == "qdrant":
+    if isinstance(client, QdrantClient):
         offset = None
 
         while True:
@@ -279,7 +246,7 @@ def list_pubmed_records(client) -> list[dict]:
                         )
                     ]
                 ),
-                limit=100,
+                limit=QUERY_BATCH_SIZE,
                 offset=offset,
                 with_payload=True,
                 with_vectors=False,
@@ -313,32 +280,82 @@ def list_pubmed_records(client) -> list[dict]:
 
         return list(papers.values())
 
-    for record in _weaviate_records(client):
-        payload = record.properties or {}
+    collection = _get_weaviate_collection(client)
+    offset = 0
 
-        if payload.get("source_type") != "pubmed":
-            continue
+    while True:
+        result = collection.query.fetch_objects(
+            filters=Filter.by_property("source_type").equal("pubmed"),
+            limit=QUERY_BATCH_SIZE,
+            offset=offset,
+            return_properties=["pmid", "title", "source"],
+        )
 
-        pmid = payload.get("pmid")
+        for record in result.objects:
+            payload = record.properties or {}
+            pmid = payload.get("pmid")
 
-        if pmid is None:
-            continue
+            if pmid is None:
+                continue
 
-        normalized_pmid = str(pmid).strip()
+            normalized_pmid = str(pmid).strip()
 
-        if normalized_pmid:
-            papers[normalized_pmid] = {
-                "pmid": normalized_pmid,
-                "title": payload.get(
-                    "title", "Unknown title"
-                ),
-                "url": payload.get(
-                    "source",
-                    payload.get("url", ""),
-                ),
-            }
+            if normalized_pmid:
+                papers[normalized_pmid] = {
+                    "pmid": normalized_pmid,
+                    "title": payload.get(
+                        "title", "Unknown title"
+                    ),
+                    "url": payload.get(
+                        "source",
+                        payload.get("url", ""),
+                    ),
+                }
+
+        if len(result.objects) < QUERY_BATCH_SIZE:
+            break
+
+        offset += QUERY_BATCH_SIZE
 
     return list(papers.values())
+
+
+def delete_nodes_by_source(client, filename: str) -> int:
+    """Delete PDF nodes belonging to a specific source."""
+
+    if isinstance(client, QdrantClient):
+        client.delete(
+            collection_name=COLLECTION_NAME,
+            points_selector=models.FilterSelector(
+                filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="source",
+                            match=models.MatchValue(value=filename),
+                        )
+                    ]
+                )
+            ),
+            wait=True,
+        )
+        return 0
+
+    collection = _get_weaviate_collection(client)
+
+    result = collection.data.delete_many(
+        where=(
+            Filter.by_property("source_type").equal("pdf")
+            & Filter.by_property("source").equal(filename)
+        ),
+        verbose=False,
+    )
+
+    if result.failed:
+        raise RuntimeError(
+            f"Failed to delete {result.failed} PDF records."
+        )
+
+    return result.successful
 
 
 def delete_nodes_by_pmid(client, pmid: str) -> int:
@@ -349,7 +366,7 @@ def delete_nodes_by_pmid(client, pmid: str) -> int:
     if not target_pmid:
         return 0
 
-    if settings.vector_db.strip().lower() == "qdrant":
+    if isinstance(client, QdrantClient):
         point_ids = []
         offset = None
 
@@ -364,7 +381,7 @@ def delete_nodes_by_pmid(client, pmid: str) -> int:
                         )
                     ]
                 ),
-                limit=100,
+                limit=QUERY_BATCH_SIZE,
                 offset=offset,
                 with_payload=True,
                 with_vectors=False,
@@ -398,20 +415,20 @@ def delete_nodes_by_pmid(client, pmid: str) -> int:
 
         return len(point_ids)
 
-    ids_to_delete = []
-
-    for record in _weaviate_records(client):
-        payload = record.properties or {}
-
-        if (
-            payload.get("source_type") == "pubmed"
-            and str(payload.get("pmid", "")).strip() == target_pmid
-        ):
-            ids_to_delete.append(record.uuid)
-
     collection = _get_weaviate_collection(client)
 
-    for record_id in ids_to_delete:
-        collection.data.delete_by_id(record_id)
+    result = collection.data.delete_many(
+        where=(
+            Filter.by_property("source_type").equal("pubmed")
+            & Filter.by_property("pmid").equal(target_pmid)
+        ),
+        verbose=False,
+    )
 
-    return len(ids_to_delete)
+    if result.failed:
+        raise RuntimeError(
+            f"Failed to delete {result.failed} PubMed records "
+            f"for PMID {target_pmid}."
+        )
+
+    return result.successful

@@ -1,12 +1,42 @@
-
-.env
+# Python virtual environments
 .venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Git
 .git/
 .gitignore
-__pycache__/
-*.pyc
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Local vector database and backups
+qdrant_db/
+qdrant_db_backup_*/
+
+# Local data
+data/
+
+# Test and lint caches
 .pytest_cache/
 .ruff_cache/
-qdrant_db/
-qdrant_db_backup*/
-data/raw/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,33 +1,46 @@
-
+﻿
 services:
-  backend:
+  api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: medrag-backend
+    container_name: medrag-api
     command: uvicorn medrag.api.main:app --host 0.0.0.0 --port 8001
     ports:
       - "8001:8001"
     env_file:
       - .env
     environment:
-      QDRANT_PATH: /app/qdrant_db
       APP_ENV: production
     volumes:
       - ./qdrant_db:/app/qdrant_db
-      - ./data/raw:/app/data/raw
+      - ./data:/app/data
     restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
-  frontend:
+  ui:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: medrag-frontend
+    container_name: medrag-ui
     command: streamlit run src/ui/app.py --server.address 0.0.0.0 --server.port 8501
     ports:
       - "8501:8501"
+    env_file:
+      - .env
     environment:
-      MEDRAG_API_URL: http://backend:8001
+      MEDRAG_API_URL: http://api:8001
+      APP_ENV: production
     depends_on:
-      - backend
+      api:
+        condition: service_healthy
     restart: unless-stopped

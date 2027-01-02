@@ -1101,7 +1101,7 @@ with st.sidebar:
         <div class="side-info">
             <strong>PROJECT INFO</strong><br>
             <span style="color:#91a8c4">Powered by</span><br>
-            ◆ LlamaIndex &nbsp; ◆ Qdrant<br>
+            ◆ LlamaIndex &nbsp; ◆ Vector Database<br>
             ◆ Groq LLM &nbsp; ◆ FastAPI<br>
             <span style="color:#91a8c4">
                 Version 1.2.0
@@ -1538,16 +1538,7 @@ elif st.session_state.page == "Documents":
 
                 if isinstance(item, dict):
                     st.caption(
-                        "Pages: "
-                        + str(
-                            field(
-                                item,
-                                "page_count",
-                                "pages",
-                                "total_pages",
-                                default="—",
-                            )
-                        )
+                        f"Indexed chunks: {field(item, 'chunks', default='—')}"
                     )
 
             with c2:
@@ -1810,6 +1801,6 @@ elif st.session_state.page == "About":
         st.markdown("**Technology stack**")
 
         st.write(
-            "LlamaIndex · Qdrant · FastEmbed · Groq · "
+            "LlamaIndex · Weaviate · FastEmbed · Groq · "
             "FastAPI · Streamlit · PyMuPDF · PubMed"
         )

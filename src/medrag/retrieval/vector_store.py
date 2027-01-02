@@ -1,4 +1,5 @@
 
+import json
 from pathlib import Path
 
 import weaviate
@@ -144,6 +145,79 @@ def _get_weaviate_collection(client):
     """Get the MedRAG collection from Weaviate."""
 
     return client.collections.get(WEAVIATE_COLLECTION_NAME)
+
+
+def _get_record_metadata(payload: dict) -> dict:
+    """Read metadata stored directly or inside node_info."""
+
+    metadata = {}
+
+    node_info = payload.get("node_info")
+
+    if isinstance(node_info, str):
+        try:
+            parsed = json.loads(node_info)
+            if isinstance(parsed, dict):
+                metadata.update(parsed)
+        except (json.JSONDecodeError, TypeError):
+            pass
+
+    elif isinstance(node_info, dict):
+        metadata.update(node_info)
+
+    metadata.update(payload)
+
+    return metadata
+
+
+def find_pdf_by_hash(client, content_hash: str) -> str | None:
+    """Find an existing PDF filename using its SHA-256 hash."""
+
+    target_hash = content_hash.strip().lower()
+
+    if not target_hash:
+        return None
+
+    if isinstance(client, QdrantClient):
+        records, _ = client.scroll(
+            collection_name=COLLECTION_NAME,
+            scroll_filter=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="source_type",
+                        match=models.MatchValue(value="pdf"),
+                    ),
+                    models.FieldCondition(
+                        key="content_hash",
+                        match=models.MatchValue(value=target_hash),
+                    ),
+                ]
+            ),
+            limit=1,
+            with_payload=["source"],
+            with_vectors=False,
+        )
+
+        if not records:
+            return None
+
+        return (records[0].payload or {}).get("source")
+
+    collection = _get_weaviate_collection(client)
+
+    result = collection.query.fetch_objects(
+        filters=(
+            Filter.by_property("source_type").equal("pdf")
+            & Filter.by_property("content_hash").equal(target_hash)
+        ),
+        limit=1,
+        return_properties=["source"],
+    )
+
+    if not result.objects:
+        return None
+
+    return result.objects[0].properties.get("source")
 
 
 def list_pdf_records(client) -> list[dict]:

@@ -1,5 +1,6 @@
 
 import pytest
+from types import SimpleNamespace
 
 from qdrant_client import QdrantClient, models
 from llama_index.core.schema import TextNode
@@ -11,6 +12,7 @@ from medrag.retrieval.vector_store import (
     delete_nodes_by_source,
     list_pubmed_records,
     delete_nodes_by_pmid,
+    find_pdf_by_hash,
 )
 
 
@@ -205,3 +207,89 @@ def test_delete_nodes_by_pmid_returns_zero_for_empty_pmid(qdrant_client):
     deleted = delete_nodes_by_pmid(qdrant_client, "   ")
 
     assert deleted == 0
+
+
+def test_find_pdf_by_hash_returns_matching_filename(qdrant_client):
+    content_hash = "a" * 64
+
+    insert_point(
+        qdrant_client,
+        1,
+        {
+            "source": "guideline.pdf",
+            "source_type": "pdf",
+            "content_hash": content_hash,
+        },
+    )
+
+    result = find_pdf_by_hash(qdrant_client, content_hash.upper())
+
+    assert result == "guideline.pdf"
+
+
+def test_find_pdf_by_hash_returns_none_when_not_found(qdrant_client):
+    insert_point(
+        qdrant_client,
+        1,
+        {
+            "source": "guideline.pdf",
+            "source_type": "pdf",
+            "content_hash": "b" * 64,
+        },
+    )
+
+    result = find_pdf_by_hash(qdrant_client, "c" * 64)
+
+    assert result is None
+
+
+
+def test_find_pdf_by_hash_uses_weaviate_filters(monkeypatch):
+    """Find a matching PDF using Weaviate filters."""
+
+    class FakeQuery:
+        def fetch_objects(self, **kwargs):
+            assert kwargs["limit"] == 1
+            assert kwargs["return_properties"] == ["source"]
+            assert kwargs["filters"] is not None
+
+            return SimpleNamespace(
+                objects=[
+                    SimpleNamespace(
+                        properties={"source": "guideline.pdf"}
+                    )
+                ]
+            )
+
+    fake_collection = SimpleNamespace(query=FakeQuery())
+
+    monkeypatch.setattr(
+        "medrag.retrieval.vector_store._get_weaviate_collection",
+        lambda client: fake_collection,
+    )
+
+    result = find_pdf_by_hash(object(), "a" * 64)
+
+    assert result == "guideline.pdf"
+
+
+def test_find_pdf_by_hash_returns_none_for_missing_weaviate_record(
+    monkeypatch,
+):
+    """Return None when Weaviate has no matching PDF."""
+
+    class FakeQuery:
+        def fetch_objects(self, **kwargs):
+            assert kwargs["filters"] is not None
+            return SimpleNamespace(objects=[])
+
+    fake_collection = SimpleNamespace(query=FakeQuery())
+
+    monkeypatch.setattr(
+        "medrag.retrieval.vector_store._get_weaviate_collection",
+        lambda client: fake_collection,
+    )
+
+    result = find_pdf_by_hash(object(), "b" * 64)
+
+    assert result is None

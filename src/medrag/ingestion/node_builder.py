@@ -2,7 +2,11 @@
 from llama_index.core.schema import TextNode
 
 
-def build_nodes(chunks: list[dict], source: str) -> list[TextNode]:
+def build_nodes(
+    chunks: list[dict],
+    source: str,
+    content_hash: str = "",
+) -> list[TextNode]:
     """Convert PDF chunks into LlamaIndex nodes."""
 
     nodes = []
@@ -17,9 +21,12 @@ def build_nodes(chunks: list[dict], source: str) -> list[TextNode]:
             text=text,
             metadata={
                 "source": source,
+                "content_hash": content_hash,
                 "chunk_id": index,
                 "page_number": chunk["page_number"],
-                "printed_page_number": chunk.get("printed_page_number", ""),
+                "printed_page_number": chunk.get(
+                    "printed_page_number", ""
+                ),
                 "source_type": "pdf",
             },
         )
@@ -50,7 +57,9 @@ def build_pubmed_nodes(documents: list) -> list[TextNode]:
                 "pmid": metadata.get("pmid", ""),
                 "title": metadata.get("title", ""),
                 "journal": metadata.get("journal", ""),
-                "publication_date": metadata.get("publication_date", ""),
+                "publication_date": metadata.get(
+                    "publication_date", ""
+                ),
             },
         )
 

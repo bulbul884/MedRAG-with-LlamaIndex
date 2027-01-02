@@ -1,4 +1,5 @@
-﻿
+﻿import hashlib
+
 from medrag.core.source_manager import save_pdf, list_pdfs, delete_pdf
 
 from medrag.ingestion.pipeline import process_pdf_with_metadata
@@ -9,6 +10,7 @@ from medrag.ingestion.embedding import create_embedding_model
 from medrag.retrieval.vector_store import (
     create_vector_store,
     store_nodes,
+    find_pdf_by_hash,
     delete_nodes_by_source,
     list_pdf_records,
     list_pubmed_records,
@@ -29,23 +31,58 @@ class RAGService:
     """Coordinate ingestion, retrieval, generation, and safety."""
 
     def ingest_document(self, filename: str, content: bytes) -> dict:
-        pdf_path = save_pdf(filename, content)
-        chunks = process_pdf_with_metadata(pdf_path)
-        nodes = build_nodes(chunks, source=pdf_path.name)
+        """Ingest a PDF while preventing duplicate uploads."""
 
-        embed_model = create_embedding_model()
+        if not content:
+            raise ValueError("Uploaded PDF is empty.")
+
+        content_hash = hashlib.sha256(content).hexdigest()
+
         client, vector_store = create_vector_store()
 
         try:
-            stored_count = store_nodes(nodes, vector_store, embed_model)
+            existing_filename = find_pdf_by_hash(
+                client,
+                content_hash,
+            )
+
+            if existing_filename:
+                return {
+                    "filename": existing_filename,
+                    "duplicate": True,
+                    "chunks": 0,
+                    "stored_nodes": 0,
+                    "message": "This PDF has already been uploaded.",
+                }
+
+            pdf_path = save_pdf(filename, content)
+
+            chunks = process_pdf_with_metadata(pdf_path)
+
+            nodes = build_nodes(
+                chunks,
+                source=pdf_path.name,
+                content_hash=content_hash,
+            )
+
+            embed_model = create_embedding_model()
+
+            stored_count = store_nodes(
+                nodes,
+                vector_store,
+                embed_model,
+            )
+
+            return {
+                "filename": pdf_path.name,
+                "duplicate": False,
+                "chunks": len(chunks),
+                "stored_nodes": stored_count,
+                "message": "PDF uploaded and indexed successfully.",
+            }
+
         finally:
             client.close()
-
-        return {
-            "filename": pdf_path.name,
-            "chunks": len(chunks),
-            "stored_nodes": stored_count,
-        }
 
     def ingest_pubmed(self, query: str, max_results: int = 5) -> dict:
         documents = search_pubmed(query, max_results)
@@ -272,7 +309,8 @@ class RAGService:
             source = node.metadata.get("source", "Unknown source")
             page_number = node.metadata.get("page_number")
             printed_page_number = node.metadata.get(
-                "printed_page_number", ""
+                "printed_page_number",
+                "",
             )
             source_type = node.metadata.get("source_type", "pdf")
 

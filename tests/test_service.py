@@ -1,4 +1,4 @@
-
+﻿
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -17,6 +17,7 @@ def service():
 # -------------------------
 
 @patch("medrag.core.service.create_vector_store")
+@patch("medrag.core.service.find_pdf_by_hash")
 @patch("medrag.core.service.create_embedding_model")
 @patch("medrag.core.service.build_nodes")
 @patch("medrag.core.service.process_pdf_with_metadata")
@@ -26,29 +27,66 @@ def test_ingest_document_success(
     mock_process,
     mock_build,
     mock_embedding,
+    mock_find_hash,
     mock_vector_store,
     service,
 ):
     pdf_path = Path("guideline.pdf")
     mock_save.return_value = pdf_path
-    mock_process.return_value = [{"text": "Hypertension", "page_number": 1}]
+    mock_process.return_value = [
+        {"text": "Hypertension", "page_number": 1}
+    ]
     mock_build.return_value = [MagicMock()]
     mock_embedding.return_value = MagicMock()
+    mock_find_hash.return_value = None
 
     client = MagicMock()
     vector_store = MagicMock()
     mock_vector_store.return_value = (client, vector_store)
 
     with patch("medrag.core.service.store_nodes", return_value=1):
-        result = service.ingest_document("guideline.pdf", b"PDF content")
+        result = service.ingest_document(
+            "guideline.pdf",
+            b"PDF content",
+        )
 
     assert result == {
         "filename": "guideline.pdf",
+        "duplicate": False,
         "chunks": 1,
         "stored_nodes": 1,
+        "message": "PDF uploaded and indexed successfully.",
     }
+
+    mock_find_hash.assert_called_once()
+    mock_save.assert_called_once()
     client.close.assert_called_once()
 
+
+@patch("medrag.core.service.create_vector_store")
+@patch(
+    "medrag.core.service.find_pdf_by_hash",
+    return_value="existing_guideline.pdf",
+)
+def test_ingest_document_rejects_duplicate(
+    mock_find_hash,
+    mock_vector_store,
+    service,
+):
+    client = MagicMock()
+    mock_vector_store.return_value = (client, MagicMock())
+
+    result = service.ingest_document(
+        "guideline.pdf",
+        b"PDF Content",
+    )
+
+    assert result["duplicate"] is True
+    assert result["filename"] == "existing_guideline.pdf"
+    assert result["stored_nodes"] == 0
+
+    mock_find_hash.assert_called_once()
+    client.close.assert_called_once()
 
 # -------------------------
 # PUBMED INGESTION
@@ -292,3 +330,4 @@ def test_ask_question_when_no_context_found(
     assert result["sources"] == []
     assert result["answer"] == "No relevant clinical information was found."
     client.close.assert_called_once()
+

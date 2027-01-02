@@ -10,6 +10,7 @@ from medrag.retrieval.vector_store import (
     create_vector_store,
     store_nodes,
     delete_nodes_by_source,
+    list_pdf_records,
     list_pubmed_records,
     delete_nodes_by_pmid,
 )
@@ -20,6 +21,8 @@ from medrag.generation.llm import generate_response
 
 from medrag.safety.input_guardrail import check_input
 from medrag.safety.output_guardrail import check_output
+
+from medrag.core.settings import settings
 
 
 class RAGService:
@@ -127,6 +130,18 @@ class RAGService:
         }
 
     def list_documents(self) -> list[dict]:
+        """List indexed PDF documents from the configured database."""
+
+        backend = settings.vector_db.strip().lower()
+
+        if backend == "weaviate":
+            client, _ = create_vector_store()
+
+            try:
+                return list_pdf_records(client)
+            finally:
+                client.close()
+
         documents = []
 
         for pdf_path in list_pdfs():
@@ -138,6 +153,60 @@ class RAGService:
         return documents
 
     def delete_document(self, filename: str) -> dict:
+        """Delete a PDF and its indexed vectors safely."""
+
+        backend = settings.vector_db.strip().lower()
+
+        if not filename or not filename.strip():
+            raise ValueError("Filename cannot be empty.")
+
+        if backend == "weaviate":
+            client, _ = create_vector_store()
+
+            try:
+                available_documents = list_pdf_records(client)
+
+                exists = any(
+                    document["filename"] == filename
+                    for document in available_documents
+                )
+
+                if not exists:
+                    raise FileNotFoundError("Document not found.")
+
+                deleted_count = delete_nodes_by_source(
+                    client,
+                    filename,
+                )
+
+                if deleted_count == 0:
+                    raise RuntimeError(
+                        "Document vectors could not be deleted."
+                    )
+
+                remaining = list_pdf_records(client)
+
+                if any(
+                    document["filename"] == filename
+                    for document in remaining
+                ):
+                    raise RuntimeError(
+                        "Document deletion verification failed."
+                    )
+
+            finally:
+                client.close()
+
+            return {
+                "filename": filename,
+                "deleted": True,
+                "deleted_nodes": deleted_count,
+                "message": (
+                    "Document and its indexed vectors "
+                    "deleted successfully."
+                ),
+            }
+
         available_files = {
             pdf_path.name: pdf_path
             for pdf_path in list_pdfs()
@@ -161,7 +230,10 @@ class RAGService:
         return {
             "filename": filename,
             "deleted": True,
-            "message": "Document and its indexed vectors deleted successfully.",
+            "message": (
+                "Document and its indexed vectors "
+                "deleted successfully."
+            ),
         }
 
     def ask_question(self, question: str) -> dict:

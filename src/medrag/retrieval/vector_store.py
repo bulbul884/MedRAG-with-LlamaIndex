@@ -152,7 +152,7 @@ def _weaviate_records(client):
     return collection.iterator(return_properties=True)
 
 
-def delete_nodes_by_source(client, filename: str) -> None:
+def delete_nodes_by_source(client, filename: str) -> int:
     """Delete PDF nodes belonging to a specific source."""
 
     if settings.vector_db.strip().lower() == "qdrant":
@@ -170,7 +170,7 @@ def delete_nodes_by_source(client, filename: str) -> None:
             ),
             wait=True,
         )
-        return
+        return 0
 
     ids_to_delete = []
 
@@ -187,6 +187,77 @@ def delete_nodes_by_source(client, filename: str) -> None:
 
     for record_id in ids_to_delete:
         collection.data.delete_by_id(record_id)
+
+    return len(ids_to_delete)
+
+
+def list_pdf_records(client) -> list[dict]:
+    """List PDF sources and their indexed chunk counts."""
+
+    documents = {}
+
+    if settings.vector_db.strip().lower() == "qdrant":
+        offset = None
+
+        while True:
+            records, next_offset = client.scroll(
+                collection_name=COLLECTION_NAME,
+                scroll_filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="source_type",
+                            match=models.MatchValue(value="pdf"),
+                        )
+                    ]
+                ),
+                limit=100,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+
+            for record in records:
+                payload = record.payload or {}
+                source = payload.get("source")
+
+                if not source:
+                    continue
+
+                if source not in documents:
+                    documents[source] = {
+                        "filename": source,
+                        "chunks": 0,
+                    }
+
+                documents[source]["chunks"] += 1
+
+            if next_offset is None:
+                break
+
+            offset = next_offset
+
+        return list(documents.values())
+
+    for record in _weaviate_records(client):
+        payload = record.properties or {}
+
+        if payload.get("source_type") != "pdf":
+            continue
+
+        source = payload.get("source")
+
+        if not source:
+            continue
+
+        if source not in documents:
+            documents[source] = {
+                "filename": source,
+                "chunks": 0,
+            }
+
+        documents[source]["chunks"] += 1
+
+    return list(documents.values())
 
 
 def list_pubmed_records(client) -> list[dict]:
